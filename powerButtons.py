@@ -50,7 +50,7 @@ class App(tk.Tk):
 
         print("moshi moshi")
 
-        self.title("Power Buttons v4.0")
+        self.title("Power Buttons v4.1")
         self.protocol("WM_DELETE_WINDOW", self._on_closing)
         if platform.system() == "Windows":
             self.iconbitmap(os.path.join(os.path.dirname(__file__), "Assets", "icon.ico"))
@@ -91,7 +91,7 @@ class App(tk.Tk):
 
         for ip in self.config["tasmota"]["plugs"].split(","):
             try:
-                friendlyname = send_raw_tasmota_http(ip, self.config["tasmota"]["password"], "DeviceName")["DeviceName"]
+                friendlyname = send_raw_tasmota_http(ip, self.config["tasmota"]["password"], "Topic")["Topic"]
             except requests.exceptions.ConnectionError:
                 print("Couldnt find %s" % ip)
                 continue
