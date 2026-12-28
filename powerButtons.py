@@ -207,9 +207,16 @@ class App(tk.Tk):
         elif topic_s[1] == "TasmotaPlug":
             self.last_tasmota_mqtt = datetime.datetime.now()
             friendlyname = topic_s[2]
-            report = tasmota_query_to_fields(json.loads(msg.payload.decode())["ENERGY"] | send_raw_tasmota_http(
-                self.tasmota_ips[friendlyname], self.config["tasmota"]["password"], "Power"
-            ))
+
+            # if friendlyname not in self.tasmota_ips.values():
+            #     print("I don't know about the plug with the name %s" % friendlyname)
+            try:
+                report = tasmota_query_to_fields(json.loads(msg.payload.decode())["ENERGY"] | send_raw_tasmota_http(
+                    self.tasmota_ips[friendlyname], self.config["tasmota"]["password"], "Power"
+                ))
+            except (requests.exceptions.ConnectTimeout, ConnectionError, requests.exceptions.ConnectionError, requests.exceptions.ReadTimeout):
+                print("Timed out on requesting %s" % friendlyname)
+                return
             self.devices[friendlyname] = report
             self.device_widgets[friendlyname].update()
 
