@@ -50,7 +50,7 @@ class App(tk.Tk):
 
         print("moshi moshi")
 
-        self.title("Power Buttons v4.1")
+        self.title("Power Buttons v4.2")
         self.protocol("WM_DELETE_WINDOW", self._on_closing)
         if platform.system() == "Windows":
             self.iconbitmap(os.path.join(os.path.dirname(__file__), "Assets", "icon.ico"))
@@ -62,7 +62,7 @@ class App(tk.Tk):
         self.config.optionxform = str
         self.config.read(config_path)
 
-        self.mqttc = paho.Client("PowerButtonsBUI", clean_session = True)
+        self.mqttc = paho.Client("PowerButtonsGUI", clean_session = True)
 
         self.mqttc.on_connect = self._on_connect_cb
         self.mqttc.on_message = self._on_message_cb
@@ -128,7 +128,7 @@ class App(tk.Tk):
             font = ("Consolas", 8), 
             fg = "green", 
             bg = "#282C34", 
-            insertbackground="white"
+            insertbackground = "white"
         )
         self.text.pack(expand = True, fill = tk.BOTH)
         ttk.Separator(self, orient = tk.HORIZONTAL).pack(expand = True, fill = tk.BOTH)
@@ -168,7 +168,7 @@ class App(tk.Tk):
         self.mqttc.subscribe(self.config["zigbee"]["tasmotaplug_topic"])
 
     def _on_message_cb(self, mqtt, userdata, msg):
-        print('Topic: {0} | Message: {1}'.format(msg.topic, msg.payload.decode()))
+        # print('Topic: {0} | Message: {1}'.format(msg.topic, msg.payload.decode()))
         topic_s = msg.topic.split("/")
 
         self.text.configure(state = tk.NORMAL)

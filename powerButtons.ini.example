@@ -3,9 +3,10 @@ mqtt_host=192.168.69.5
 mqtt_username=eden
 mqtt_password=*******************
 tasmota_topic=tele/TasmotaZigbee/TasmotaZigbee/SENSOR
+tasmotaplug_topic=tele/TasmotaPlug/+/SENSOR
 snmp_topic=tele/SwitchSNMP/+/+/SENSOR
 cmd_mqtt_topic=cmnd/TasmotaZigbee/TasmotaZigbee/ZbSend
-friendlynames=MikroTikZigbeePlug,OnAirLight
+friendlynames=MikroTikZigbeePlug,OnAirLight,DehumidifierZigbeePlug
 
 [tasmota]
 password==*******************
@@ -17,7 +18,7 @@ baseurl = https://192.168.69.2:30077
 site = Home
 verify = False
 username = admin
-password = =*******************
+password = *******************
 
 [omada_profile_ports]
 IntelComputeStick = 192.168.69.28:16
