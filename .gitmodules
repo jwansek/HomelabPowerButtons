@@ -1,3 +1,6 @@
 [submodule "omada-api"]
 	path = omada-api
 	url = git@github.com:jwansek/omada-api.git
+[submodule "PowerPakPythonAPI"]
+	path = PowerPakPythonAPI
+	url = git@github.com:jwansek/PowerPakPythonAPI.git

@@ -8,10 +8,13 @@ import datetime
 import threading
 import platform
 import requests
+import asyncio
 import time
 import json
 import sys
 import os
+
+from PowerPakPythonAPI import powerPakPython
 
 sys.path.insert(1, os.path.join(os.path.dirname(__file__), "omada-api"))
 from omada import Omada
@@ -43,6 +46,7 @@ class App(tk.Tk):
     last_snmp_mqtt = None
     last_zigbee_mqtt = None
     last_tasmota_mqtt = None
+    last_telnet_mqtt = None
 
     def __init__(self, config_path, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -78,6 +82,7 @@ class App(tk.Tk):
         self.device_widgets = {}
         self.device_types = {}
         self.tasmota_ips = {}
+        self.telnet_names = {}
 
         for friendlyname in self.config["zigbee"]["friendlynames"].split(","):
             self.devices[friendlyname] = {
@@ -105,6 +110,14 @@ class App(tk.Tk):
             self.device_widgets[friendlyname].pack(fill = tk.BOTH, expand = True)
             self.device_types[friendlyname] = type_
             self.tasmota_ips[friendlyname] = ip
+
+        for i in self.config["telnet"]["ports"].split(","):
+            pdu_host, pdu_port = i.split(":")
+            type_ = "Telnet"
+            self.device_widgets[i] = DeviceButtonWidget(self, i, type_)
+            self.device_widgets[i].pack(fill = tk.BOTH, expand = True)
+            self.device_types[i] = type_
+            
 
         self.omada_ports = {}
         self.omada_cache = {}
@@ -166,22 +179,23 @@ class App(tk.Tk):
         self.mqttc.subscribe(self.config["zigbee"]["tasmota_topic"])
         self.mqttc.subscribe(self.config["zigbee"]["snmp_topic"])
         self.mqttc.subscribe(self.config["zigbee"]["tasmotaplug_topic"])
+        self.mqttc.subscribe(self.config["telnet"]["mqtt_topic"])
 
     def _on_message_cb(self, mqtt, userdata, msg):
         # print('Topic: {0} | Message: {1}'.format(msg.topic, msg.payload.decode()))
         topic_s = msg.topic.split("/")
+        msg_j = json.loads(msg.payload.decode())
 
         self.text.configure(state = tk.NORMAL)
         self.text.insert(tk.END, "%s\t%s\n" % (msg.topic, msg.payload.decode()))
         self.text.see(tk.END)
         self.text.configure(state = tk.DISABLED)
-
+    
         if topic_s[1] == "SwitchSNMP":
             self.last_snmp_mqtt = datetime.datetime.now()
             # handle POE SNMP shit
             switch_host = topic_s[2]
             switch_port = topic_s[3]
-            msg_j = json.loads(msg.payload.decode())
 
             if (switch_host, switch_port) in self.omada_ports.keys():
                 profile = self.omada_ports[(switch_host, switch_port)]
@@ -194,7 +208,6 @@ class App(tk.Tk):
         elif topic_s[1] == "TasmotaZigbee":
             self.last_zigbee_mqtt = datetime.datetime.now()
             # handle tasmota plug shit
-            msg_j = json.loads(msg.payload.decode())
             msg_j = msg_j["ZbReceived"][list(msg_j["ZbReceived"].keys())[0]]
             if msg_j["Name"] in self.devices.keys():
                 for k, v in msg_j.items():
@@ -211,7 +224,7 @@ class App(tk.Tk):
             # if friendlyname not in self.tasmota_ips.values():
             #     print("I don't know about the plug with the name %s" % friendlyname)
             try:
-                report = tasmota_query_to_fields(json.loads(msg.payload.decode())["ENERGY"] | send_raw_tasmota_http(
+                report = tasmota_query_to_fields(msg_j["ENERGY"] | send_raw_tasmota_http(
                     self.tasmota_ips[friendlyname], self.config["tasmota"]["password"], "Power"
                 ))
             except (requests.exceptions.ConnectTimeout, ConnectionError, requests.exceptions.ConnectionError, requests.exceptions.ReadTimeout):
@@ -219,6 +232,22 @@ class App(tk.Tk):
                 return
             self.devices[friendlyname] = report
             self.device_widgets[friendlyname].update()
+
+        elif topic_s[1] == "PDUTelnet":
+            self.last_telnet_mqtt = datetime.datetime.now()
+            pdu_host = topic_s[2]
+            pdu_port = topic_s[3]
+            internal_name = "%s:%s" % (pdu_host, pdu_port)
+            if internal_name not in self.device_widgets.keys():
+                return
+            
+            msg_j["voltage"] = None
+            port_name = "%s.%s" % (msg_j["pdu_name"], msg_j["port_name"])
+            self.device_widgets[internal_name].update_name(port_name)
+            self.devices[internal_name] = msg_j
+            self.device_widgets[internal_name].update()
+
+            self.telnet_names[port_name] = (pdu_host, int(pdu_port))
 
     def _mqtt_thread_func(self):
         self.mqttc.loop_forever()
@@ -238,6 +267,9 @@ class BottomWidget(tk.Frame):
         tk.Frame.__init__(self, parent)
         self.parent = parent
 
+        self.lbl_last_telnet = ttk.Label(self, text = "Telnet MQTT: Never")
+        self.lbl_last_telnet.pack(side = tk.RIGHT, padx = 5, pady = 5)
+
         self.lbl_last_tasmota = ttk.Label(self, text = "Tasmota MQTT: Never")
         self.lbl_last_tasmota.pack(side = tk.RIGHT, padx = 5, pady = 5)
 
@@ -250,6 +282,9 @@ class BottomWidget(tk.Frame):
         self.after(1000, self._after)
 
     def _after(self):
+        if self.parent.last_telnet_mqtt is not None:
+            self.lbl_last_telnet.configure(text = "Telnet MQTT: %is" % (datetime.datetime.now() - self.parent.last_telnet_mqtt).seconds)
+            
         if self.parent.last_tasmota_mqtt is not None:
             self.lbl_last_tasmota.configure(text = "Tasmota MQTT: %is" % (datetime.datetime.now() - self.parent.last_tasmota_mqtt).seconds)
 
@@ -294,6 +329,9 @@ class DeviceButtonWidget(tk.Frame):
             self.btn_on.config(state = tk.DISABLED)
             self.btn_off.config(state = tk.DISABLED)
 
+    def update_name(self, new_name):
+        self.lbl_name.configure(text = new_name)
+
     def set_power(self, set_to):
         if set_to == "on":
             payload = "1"
@@ -321,6 +359,17 @@ class DeviceButtonWidget(tk.Frame):
             omada_client.setProfileSettings(profileId, settings)
             omada_client.logout()
             del omada_client
+        elif self.method == "Telnet":
+            host = self.devicename.split(":")[0]
+            port = self.devicename.split(":")[1]
+
+            async def a_set_power(set_to):
+                client = powerPakPython.telnetClient.TelnetClient(
+                    host = host, username = self.parent.config.get("telnet", "username"), password = self.parent.config.get("telnet", "password")
+                )
+                print(await client.set_outlet_power(port, bool(int(payload))))
+
+            asyncio.run(a_set_power(payload))
 
         msgbox.showinfo("Power Set", "Set '%s' device '%s' to '%s'" % (self.method, self.devicename, set_to))
 
